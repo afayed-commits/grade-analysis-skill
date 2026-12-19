@@ -56,6 +56,12 @@ STRINGS = {
         "note": "الخلية الفارغة أو «-» تعني درجة غير مسجلة وليست صفرًا. لا تُدخل أرقام الهوية الوطنية في هذا الملف.",
         "entry_title": "إدخال الدرجات — {exam}",
         "student": "اسم الطالب", "total": "المجموع", "percent": "النسبة",
+        "incomplete": "غير مكتمل", "invalid": "درجة غير صالحة",
+        "recorded": "الأسئلة المسجلة", "input_status": "حالة الإدخال",
+        "complete": "مكتمل", "insufficient": "البيانات غير كافية",
+        "invalid_threshold": "حد الإتقان غير صالح — أدخل نسبة بين 0% و100%",
+        "weakest": "أضعف مهارة: ",
+        "no_weak_some": "لا توجد مهارات تحت الحد، لكن توجد مهارات بياناتها غير كافية.",
         "q_title": "تحليل الأسئلة: المهارة ومستوى الصعوبة",
         "q_heads": ["السؤال", "نص السؤال", "المهارة", "مستوى بلوم",
                     "الصعوبة المتوقعة", "الدرجة", "متوسط الطلاب",
@@ -71,7 +77,7 @@ STRINGS = {
         "chart_series": "إتقان الفصل",
         "chart_title": "نسبة إتقان المهارات",
         "st_title": "الطلاب: النتيجة والحالة وأضعف مهارة",
-        "st_heads": ["اسم الطالب", "المجموع", "النسبة", "الحالة", "أضعف مهارة"],
+        "st_heads": ["اسم الطالب", "المجموع", "النسبة", "الأسئلة المسجلة", "الحالة", "أضعف مهارة"],
         "not_recorded": "غير مسجلة",
         "student_mastered": "متقن",
         "needs_follow": "يحتاج متابعة",
@@ -79,9 +85,9 @@ STRINGS = {
         "plan_heads": ["الأولوية", "المهارة", "إتقان الفصل",
                        "إجراءات مقترحة", "التحقق من التحسن"],
         "no_weak": "لا توجد مهارات دون حد الإتقان — أحسنت! ركّز على الإثراء.",
-        "action": ("إعادة شرح مهارة «{skill}» بأمثلة محلولة خطوة بخطوة، ثم تدريب موجّه "
-                   "للطلاب دون الحد ({below} طالبًا) في مجموعات صغيرة، وواجب قصير "
-                   "مركّز على المهارة نفسها."),
+        "action_pre": "إعادة شرح مهارة «",
+        "action_mid": "» بأمثلة محلولة خطوة بخطوة، ثم تدريب موجّه للطلاب دون الحد (",
+        "action_post": " طالبًا) في مجموعات صغيرة، وواجب قصير مركّز على المهارة نفسها.",
         "check": "اختبار قصير (3–5 أسئلة) في المهارة نفسها بعد أسبوع، ومقارنة النسبة بحد الإتقان.",
     },
     "en": {
@@ -99,6 +105,12 @@ STRINGS = {
         "note": "A blank cell or \"-\" means the grade is unrecorded, not zero. Never enter national ID numbers in this file.",
         "entry_title": "Grade Entry — {exam}",
         "student": "Student name", "total": "Total", "percent": "Percent",
+        "incomplete": "Incomplete", "invalid": "Invalid grade",
+        "recorded": "Recorded questions", "input_status": "Input status",
+        "complete": "Complete", "insufficient": "Insufficient data",
+        "invalid_threshold": "Invalid mastery threshold — enter a percentage between 0% and 100%",
+        "weakest": "Weakest skill: ",
+        "no_weak_some": "No skills below the threshold, but some skills have insufficient data.",
         "q_title": "Question Analysis: Skill and Difficulty",
         "q_heads": ["Question", "Question text", "Skill", "Bloom level",
                     "Expected difficulty", "Marks", "Class average",
@@ -115,7 +127,7 @@ STRINGS = {
         "chart_series": "Class mastery",
         "chart_title": "Skill Mastery (%)",
         "st_title": "Students: Result, Status and Weakest Skill",
-        "st_heads": ["Student name", "Total", "Percent", "Status", "Weakest skill"],
+        "st_heads": ["Student name", "Total", "Percent", "Recorded questions", "Status", "Weakest skill"],
         "not_recorded": "Not recorded",
         "student_mastered": "Mastered",
         "needs_follow": "Needs follow-up",
@@ -123,10 +135,9 @@ STRINGS = {
         "plan_heads": ["Priority", "Skill", "Class mastery",
                        "Suggested actions", "Checking improvement"],
         "no_weak": "No skills below the mastery threshold — well done! Focus on enrichment.",
-        "action": ("Re-teach the skill \"{skill}\" with step-by-step worked examples, "
-                   "then guided practice in small groups for the students below "
-                   "the threshold ({below} students), and a short homework "
-                   "focused on the same skill."),
+        "action_pre": "Re-teach the skill \"",
+        "action_mid": "\" with step-by-step worked examples, then guided practice in small groups for the students below the threshold (",
+        "action_post": " students), and a short homework focused on the same skill.",
         "check": "A short quiz (3-5 questions) on the same skill after one week, comparing the result with the mastery threshold.",
     },
 }
@@ -157,6 +168,41 @@ def is_recorded(v):
     return v is not None and v != "" and v != "-"
 
 
+def validate_input(data, lang):
+    """Reject invalid scores clearly; blank/'-'/null = unrecorded, 0 recorded."""
+    questions = data.get("questions")
+    students = data.get("students")
+    if not isinstance(questions, list) or not questions:
+        raise ValueError("questions must be a non-empty list")
+    if not isinstance(students, list):
+        raise ValueError("students must be a list")
+    thr = data.get("settings", {}).get("mastery_threshold", 0.6)
+    if isinstance(thr, bool) or not isinstance(thr, (int, float)) or not math.isfinite(thr) or not 0 <= thr <= 1:
+        raise ValueError(
+            f"Invalid mastery_threshold {thr!r}: use a fraction between 0 and 1 "
+            f"(0.9 means 90%; 90 is rejected, not read as 9000%).")
+    for qi, q in enumerate(questions):
+        mx = q.get("max")
+        if isinstance(mx, bool) or not isinstance(mx, (int, float)) or not math.isfinite(mx) or mx <= 0:
+            raise ValueError(f"question {q.get('id', qi + 1)}: max must be a positive number, got {mx!r}")
+    for st in students:
+        scores = st.get("scores", [])
+        if not isinstance(scores, list) or len(scores) > len(questions):
+            raise ValueError(f"student {st.get('name', '?')}: scores must be a list of at most {len(questions)} values")
+        for qi, v in enumerate(scores):
+            if v is None or v == "" or v == "-":
+                continue
+            mx = questions[qi]["max"]
+            qid = questions[qi].get("id", qi + 1)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError(
+                    f"Invalid score for student {st.get('name', '?')}, question {qid}: {v!r}. "
+                    f"Use blank, '-' or null for unrecorded, or a number from 0 to {mx}.")
+            if v < 0 or v > mx:
+                raise ValueError(
+                    f"Invalid score for student {st.get('name', '?')}, question {qid}: {v} is outside 0..{mx}.")
+
+
 def col_letter(i):
     return xl_col_to_name(i)
 
@@ -184,6 +230,11 @@ def main():
     with open(args[0], encoding="utf-8") as f:
         data = json.load(f)
     lang = pick_language(data, cli_lang)
+    try:
+        validate_input(data, lang)
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     L = STRINGS[lang]
     rtl = lang == "ar"
     start = "right" if rtl else "left"
@@ -275,10 +326,40 @@ def main():
         r += 1
     ws.write(r, 0, L["threshold"], fmt["label"])
     thresh_cell = f"B{r + 1}"
+    thresh_row = r
     ws.write_number(r, 1, threshold,
                     wb.add_format({"font_name": "Arial", "font_size": 11, "bold": True,
                                    "align": "center", "border": 1, "num_format": "0%",
                                    "bg_color": "FFF2CC", "locked": False}))
+    # Reject typing 90 for 90% (that is 9000%); paste-bypass is caught by the
+    # formula guard below + TH_OK checks in every threshold-dependent formula.
+    ws.data_validation(thresh_row, 1, thresh_row, 1, {
+        "validate": "decimal", "criteria": "between",
+        "minimum": 0, "maximum": 1,
+        "ignore_blank": False, "show_error": True, "error_type": "stop",
+        "error_title": L["threshold"],
+        "error_message": L["invalid_threshold"],
+        "show_input": True,
+        "input_title": L["threshold"],
+        "input_message": L["invalid_threshold"],
+    })
+    ws.conditional_format(thresh_row, 1, thresh_row, 1, {
+        "type": "formula",
+        "criteria": (f'=IF(NOT(ISNUMBER({thresh_cell})),TRUE,'
+                     f'OR({thresh_cell}<0,{thresh_cell}>1))'),
+        "format": wb.add_format({"font_name": "Arial", "font_size": 11, "bold": True,
+                                 "bg_color": RED, "font_color": "FFFFFF",
+                                 "align": "center", "border": 1}),
+    })
+    r += 1
+    # Live warning row (also covers paste-bypass and error-valued threshold)
+    ws.merge_range(r, 0, r, 1, "", fmt["warn"])
+    ws.write_formula(
+        r, 0,
+        f'=IF(NOT(ISNUMBER({thresh_cell})),"{L["invalid_threshold"]}",'
+        f'IF(OR({thresh_cell}<0,{thresh_cell}>1),"{L["invalid_threshold"]}",""))',
+        fmt["warn"], "")
+    ws.set_row(r, 24)
     r += 1
     ws.write(r, 0, L["note_label"], fmt["label"])
     note = L["note"]
@@ -289,6 +370,10 @@ def main():
         ws.merge_range(r, 0, r, 1, credit, fmt["credit"])
     ws.protect(options={"select_locked_cells": True, "select_unlocked_cells": True})
     TH = f"'{L['sheets'][0]}'!${thresh_cell[0]}${thresh_cell[1:]}"
+    # Threshold-validity guard for formulas. Nested IF so an error-valued
+    # threshold cell never propagates: ISNUMBER is checked before any
+    # comparison touches the cell.
+    TH_OK = f"(IF(NOT(ISNUMBER({TH})),FALSE,AND({TH}>=0,{TH}<=1)))"
 
     # ---------- إدخال الدرجات ----------
     ws = new_sheet(L["sheets"][1])
@@ -297,11 +382,16 @@ def main():
     last_q_col = first_q_col + n_q - 1
     total_col = last_q_col + 1
     pct_col = total_col + 1
+    rec_col = pct_col + 1
+    status_col = rec_col + 1
+    helper_first = status_col + 1
+    helper_last = helper_first + n_q - 1
     ws.set_column(0, 0, 26)
     ws.set_column(first_q_col, last_q_col, 9)
-    ws.set_column(total_col, pct_col, 12)
-    r = banner(ws, 0, pct_col)
-    ws.merge_range(r, 0, r, pct_col,
+    ws.set_column(total_col, status_col, 14)
+    ws.set_column(helper_first, helper_last, None, None, {"hidden": True})
+    r = banner(ws, 0, status_col)
+    ws.merge_range(r, 0, r, status_col,
                    L["entry_title"].format(exam=meta.get("exam_title", "")), fmt["title"])
     ws.set_row(r, 28)
     r += 1
@@ -311,9 +401,14 @@ def main():
         ws.write(hdr, first_q_col + i, f"{q['id']}\n({q['max']})", fmt["head"])
     ws.write(hdr, total_col, L["total"], fmt["head"])
     ws.write(hdr, pct_col, L["percent"], fmt["head"])
+    ws.write(hdr, rec_col, L["recorded"], fmt["head"])
+    ws.write(hdr, status_col, L["input_status"], fmt["head"])
     ws.set_row(hdr, 32)
     ws.freeze_panes(hdr + 1, 1)
     first_data = hdr + 1
+    invalid_fmt = wb.add_format({"font_name": "Arial", "font_size": 11, "bold": True,
+                                 "bg_color": RED, "font_color": "FFFFFF",
+                                 "align": "center", "valign": "vcenter", "border": 1})
     for si, st in enumerate(students):
         row = first_data + si
         ws.write(row, 0, st["name"], fmt["cell_r"])
@@ -321,24 +416,67 @@ def main():
             v = st["scores"][qi] if qi < len(st["scores"]) else None
             if is_recorded(v):
                 ws.write_number(row, first_q_col + qi, float(v), fmt["input"])
+            elif v == "-":
+                ws.write_string(row, first_q_col + qi, "-", fmt["input"])
             else:
                 ws.write_blank(row, first_q_col + qi, None, fmt["input"])
-        a, b = col_letter(first_q_col), col_letter(last_q_col)
+            raw = f"{col_letter(first_q_col+qi)}{row+1}"
+            mx = questions[qi]["max"]
+            # ISERROR first: an error-valued grade (#N/A etc. from paste or a
+            # formula) becomes INVALID instead of propagating into analysis.
+            ws.write_formula(
+                row, helper_first + qi,
+                f'=IF(ISERROR({raw}),"INVALID",'
+                f'IF(OR({raw}="",{raw}="-"),"",'
+                f'IF(AND(ISNUMBER({raw}),{raw}>=0,{raw}<={mx}),{raw},"INVALID")))',
+                fmt["cell"], (float(v) if is_recorded(v) else ""))
+        ha, hb = col_letter(helper_first), col_letter(helper_last)
+        hrange = f"{ha}{row+1}:{hb}{row+1}"
         rec = [float(v) for v in st["scores"][:n_q] if is_recorded(v)]
         tot = sum(rec)
-        ws.write_formula(row, total_col, f"=SUM({a}{row+1}:{b}{row+1})", fmt["cell"], tot)
+        complete = len(rec) == n_q
+        ws.write_formula(row, total_col,
+                         f'=IF(COUNTIF({hrange},"INVALID")>0,"{L["invalid"]}",SUM({hrange}))',
+                         fmt["cell"], tot)
         ws.write_formula(row, pct_col,
-                         f"=IF(COUNT({a}{row+1}:{b}{row+1})=0,\"\",{col_letter(total_col)}{row+1}/{total_max})",
-                         fmt["pct"], (tot/total_max if rec else ""))
+                         f'=IF(COUNTIF({hrange},"INVALID")>0,"{L["invalid"]}",'
+                         f'IF(COUNT({hrange})<{n_q},"{L["incomplete"]}",'
+                         f'{col_letter(total_col)}{row+1}/{total_max}))',
+                         fmt["pct"], (tot/total_max if complete else L["incomplete"]))
+        ws.write_formula(row, rec_col,
+                         f'=COUNT({hrange})&"/"&{n_q}',
+                         fmt["cell"], f"{len(rec)}/{n_q}")
+        ws.write_formula(row, status_col,
+                         f'=IF(COUNTIF({hrange},"INVALID")>0,"{L["invalid"]}",'
+                         f'IF(COUNT({hrange})<{n_q},"{L["incomplete"]}","{L["complete"]}"))',
+                         fmt["cell"], (L["complete"] if complete else L["incomplete"]))
     last_data = first_data + n_st - 1
+    # Data validation (blank/'-' allowed) + conditional flag if paste bypasses it
+    for qi, q in enumerate(questions):
+        c = col_letter(first_q_col + qi)
+        top = f"{c}{first_data+1}"
+        ws.data_validation(first_data, first_q_col + qi, last_data, first_q_col + qi, {
+            "validate": "custom",
+            "value": f'=IF(ISERROR({top}),FALSE,OR({top}="",{top}="-",AND(ISNUMBER({top}),{top}>=0,{top}<={q["max"]})))',
+            "ignore_blank": True,
+            "show_error": True,
+            "error_type": "stop",
+            "error_title": L["invalid"],
+            "error_message": f'0..{q["max"]}',
+        })
+        ws.conditional_format(first_data, first_q_col + qi, last_data, first_q_col + qi, {
+            "type": "formula",
+            "criteria": f'=IF(ISERROR({top}),TRUE,AND({top}<>"",{top}<>"-",OR(NOT(ISNUMBER({top})),{top}<0,{top}>{q["max"]})))',
+            "format": invalid_fmt,
+        })
     r = last_data + 2
     if credit:
-        ws.merge_range(r, 0, r, pct_col, credit, fmt["credit"])
+        ws.merge_range(r, 0, r, status_col, credit, fmt["credit"])
     ws.protect(options={"select_locked_cells": True, "select_unlocked_cells": True})
     IN = f"'{L['sheets'][1]}'"
 
     def q_range(qi):
-        c = col_letter(first_q_col + qi)
+        c = col_letter(helper_first + qi)
         return f"{IN}!{c}{first_data+1}:{c}{last_data+1}"
 
     # ---------- تحليل الأسئلة ----------
@@ -405,10 +543,10 @@ def main():
         ws.write(r, 0, st["name"], fmt["cell_r"])
         in_row = first_data + si + 1
         for i, s in enumerate(skills):
-            num = "+".join(f"{IN}!{col_letter(first_q_col+qi)}{in_row}"
-                           for qi in skill_qs[s])
+            num = "SUM(" + ",".join(f"{IN}!{col_letter(helper_first+qi)}{in_row}"
+                                    for qi in skill_qs[s]) + ")"
             den = "+".join(
-                f"(IF({IN}!{col_letter(first_q_col+qi)}{in_row}=\"\",0,{questions[qi]['max']}))"
+                f"(IF(ISNUMBER({IN}!{col_letter(helper_first+qi)}{in_row}),{questions[qi]['max']},0))"
                 for qi in skill_qs[s])
             got = sum(float(st["scores"][qi]) for qi in skill_qs[s]
                       if qi < len(st["scores"]) and is_recorded(st["scores"][qi]))
@@ -420,7 +558,8 @@ def main():
         r += 1
     ms_last = r - 1
     ws.conditional_format(ms_first, 1, ms_last, len(skills),
-                          {"type": "cell", "criteria": "<", "value": f"={TH}",
+                          {"type": "formula",
+                           "criteria": f"=IF(NOT{TH_OK},FALSE,AND(ISNUMBER(B{ms_first+1}),B{ms_first+1}<{TH}))",
                            "format": wb.add_format({"bg_color": "FCE4E4", "font_color": RED})})
     MS = f"'{L['sheets'][3]}'"
 
@@ -470,9 +609,9 @@ def main():
         ws.write_formula(r, 2, f"=IF(({den})=0,\"\",({num})/({den}))", fmt["pct"],
                          (_m if _m is not None else ""))
         ws.write_formula(r, 3,
-                         f"=COUNTIF({MS}!{ms_col}{ms_first+1}:{ms_col}{ms_last+1},\"<\"&{TH})",
+                         f"=IF(NOT{TH_OK},\"\",COUNTIF({MS}!{ms_col}{ms_first+1}:{ms_col}{ms_last+1},\"<\"&{TH}))",
                          fmt["cell"], _b)
-        ws.write_formula(r, 4, f"=IF(C{r+1}=\"\",\"\",(1-C{r+1})*D{r+1})", fmt["num"],
+        ws.write_formula(r, 4, f"=IF(OR(C{r+1}=\"\",D{r+1}=\"\"),\"\",(1-C{r+1})*D{r+1})", fmt["num"],
                          (_p if _p is not None else ""))
         r += 1
     sk_last = r - 1
@@ -483,16 +622,37 @@ def main():
                          f"=IF(E{row+1}=\"\",\"\",RANK(E{row+1},E{sk_first+1}:E{sk_last+1}))",
                          fmt["cell"], (py_rank[sname] if _m is not None else ""))
         ws.write_formula(row, 6,
-                         f"=IF(C{row+1}=\"\",\"{L['no_scores']}\","
-                         f"IF(C{row+1}>={TH},\"{L['mastered']}\",\"{L['missing']}\"))",
+                         f"=IF(NOT{TH_OK},\"{L['invalid_threshold']}\","
+                         f"IF(C{row+1}=\"\",\"{L['insufficient']} — {L['no_scores']}\","
+                         f"IF(C{row+1}>={TH},\"{L['mastered']}\",\"{L['missing']}\")))",
                          fmt["cell_r"],
-                         (L["no_scores"] if _m is None else
+                         (f"{L['insufficient']} — {L['no_scores']}" if _m is None else
                           L["mastered"] if _m >= threshold else L["missing"]))
         ws.set_row(row, 30)
     ws.conditional_format(sk_first, 2, sk_last, 2,
-                          {"type": "cell", "criteria": "<", "value": f"={TH}",
+                          {"type": "formula",
+                           "criteria": f"=IF(NOT{TH_OK},FALSE,AND(ISNUMBER(C{sk_first+1}),C{sk_first+1}<{TH}))",
                            "format": wb.add_format({"bg_color": "FCE4E4", "font_color": RED,
                                                     "bold": True})})
+    # Hidden helpers for the live remediation plan: H = weak priority key,
+    # I = unique rank among weak skills (ties keep sheet order).
+    ws.set_column(7, 8, None, None, {"hidden": True})
+    weak_sorted = sorted([x for x in skills
+                          if py_skill[x][0] is not None and py_skill[x][0] < threshold],
+                         key=lambda x: -py_skill[x][2])
+    weak_rank = {name: i + 1 for i, name in enumerate(weak_sorted)}
+    for row in range(sk_first, sk_last + 1):
+        sname = skills[row - sk_first]
+        _m, _b, _p = py_skill[sname]
+        is_weak = _m is not None and _m < threshold
+        ws.write_formula(row, 7,
+                         f'=IF(NOT{TH_OK},"",IF(OR(C{row+1}="",C{row+1}>={TH}),"",E{row+1}))',
+                         fmt["num"], (_p if is_weak else ""))
+        ws.write_formula(row, 8,
+                         f'=IF(H{row+1}="","",COUNTIF($H${sk_first+1}:$H${sk_last+1},">"&H{row+1})'
+                         f'+COUNTIF($H${sk_first+1}:H{row+1},H{row+1}))',
+                         fmt["cell"], (weak_rank.get(sname, "")))
+    SK = f"'{L['sheets'][4]}'"
     # Column chart: ar = value axis RIGHT + categories reversed;
     # en = value axis LEFT + normal category order
     chart = wb.add_chart({"type": "column"})
@@ -516,10 +676,10 @@ def main():
     # ---------- الطلاب ----------
     ws = new_sheet(L["sheets"][5])
     ws.set_column(0, 0, 26)
-    for i, w in enumerate([12, 12, 18, 34], start=1):
+    for i, w in enumerate([14, 14, 16, 18, 34], start=1):
         ws.set_column(i, i, w)
-    r = banner(ws, 0, 4)
-    ws.merge_range(r, 0, r, 4, L["st_title"], fmt["title"])
+    r = banner(ws, 0, 5)
+    ws.merge_range(r, 0, r, 5, L["st_title"], fmt["title"])
     ws.set_row(r, 28)
     r += 1
     for i, h in enumerate(L["st_heads"]):
@@ -528,85 +688,120 @@ def main():
     ws.freeze_panes(r + 1, 0)
     r += 1
     st_first = r
+    ms_hdr = ms_first - 1
     for si, st in enumerate(students):
         in_row = first_data + si + 1
         ws.write(r, 0, st["name"], fmt["cell_r"])
         rec = [float(v) for v in st["scores"][:n_q] if is_recorded(v)]
-        tot = sum(rec); pctv = tot/total_max if rec else ""
+        tot = sum(rec)
+        complete = len(rec) == n_q
+        pctv = tot/total_max if complete else L["incomplete"]
         ws.write_formula(r, 1, f"={IN}!{col_letter(total_col)}{in_row}", fmt["cell"], tot)
         ws.write_formula(r, 2, f"={IN}!{col_letter(pct_col)}{in_row}", fmt["pct"], pctv)
-        ws.write_formula(r, 3,
-                         f"=IF(C{r+1}=\"\",\"{L['not_recorded']}\",IF(C{r+1}>={TH},\"{L['student_mastered']}\",\"{L['needs_follow']}\"))",
+        ws.write_formula(r, 3, f"={IN}!{col_letter(rec_col)}{in_row}", fmt["cell"],
+                         f"{len(rec)}/{n_q}")
+        ws.write_formula(r, 4,
+                         f'=IF({IN}!{col_letter(status_col)}{in_row}="{L["invalid"]}","{L["invalid"]}",'
+                         f'IF({IN}!{col_letter(status_col)}{in_row}="{L["incomplete"]}","{L["incomplete"]}",'
+                         f'IF(NOT{TH_OK},"{L["invalid_threshold"]}",'
+                         f'IF(C{r+1}>={TH},"{L["student_mastered"]}","{L["needs_follow"]}"))))',
                          fmt["cell"],
-                         (L["not_recorded"] if not rec else L["student_mastered"] if pctv >= threshold else L["needs_follow"]))
-        # weakest skill (computed in Python from recorded scores)
+                         (L["incomplete"] if not complete else
+                          L["student_mastered"] if pctv >= threshold else L["needs_follow"]))
+        # weakest skill: live formula over the Student Skills matrix
+        ms_row = ms_first + si + 1
+        ms_range = f"{MS}!B{ms_row}:{col_letter(len(skills))}{ms_row}"
         weak, weak_pct = "", None
-        for s in skills:
-            got = [st["scores"][qi] for qi in skill_qs[s]
+        for sname in skills:
+            got = [st["scores"][qi] for qi in skill_qs[sname]
                    if qi < len(st["scores"]) and is_recorded(st["scores"][qi])]
-            mx = sum(questions[qi]["max"] for qi in skill_qs[s]
+            mx = sum(questions[qi]["max"] for qi in skill_qs[sname]
                      if qi < len(st["scores"]) and is_recorded(st["scores"][qi]))
             if mx:
                 p = sum(float(x) for x in got) / mx
                 if weak_pct is None or p < weak_pct:
-                    weak, weak_pct = s, p
-        ws.write(r, 4, f"{weak} ({weak_pct:.0%})" if weak else "—", fmt["cell_r"])
+                    weak, weak_pct = sname, p
+        ws.write_formula(
+            r, 5,
+            f'=IF(COUNT({ms_range})=0,"{L["insufficient"]}",'
+            f'INDEX({MS}!$B${ms_hdr+1}:${col_letter(len(skills))}${ms_hdr+1},'
+            f'MATCH(MIN({ms_range}),{ms_range},0))&" ("&TEXT(MIN({ms_range}),"0%")&")")',
+            fmt["cell_r"],
+            (f"{weak} ({weak_pct:.0%})" if weak else L["insufficient"]))
         ws.set_row(r, 24)
         r += 1
     st_last = r - 1
     ws.conditional_format(st_first, 2, st_last, 2,
-                          {"type": "cell", "criteria": "<", "value": f"={TH}",
+                          {"type": "formula",
+                           "criteria": f"=IF(NOT{TH_OK},FALSE,AND(ISNUMBER(C{st_first+1}),C{st_first+1}<{TH}))",
                            "format": wb.add_format({"bg_color": "FCE4E4", "font_color": RED})})
 
-    # ---------- خطة علاجية ----------
-    # rank weak skills in Python for the plan text
+    # ---------- خطة علاجية (live formulas) ----------
     skill_stats = []
-    for s in skills:
-        got = mx = below = 0
-        for st in students:
-            s_got = s_mx = 0
-            for qi in skill_qs[s]:
-                if qi < len(st["scores"]) and is_recorded(st["scores"][qi]):
-                    got += float(st["scores"][qi])
-                    mx += questions[qi]["max"]
-                    s_got += float(st["scores"][qi])
-                    s_mx += questions[qi]["max"]
-            if s_mx and s_got / s_mx < threshold:
-                below += 1
-        mastery = got / mx if mx else None
-        priority = (1 - mastery) * below if mastery is not None else 0
-        skill_stats.append((s, mastery, below, priority))
+    for sname in skills:
+        mastery, below, priority = py_skill[sname]
+        skill_stats.append((sname, mastery, below, priority or 0))
     weak_skills = sorted([x for x in skill_stats
                           if x[1] is not None and x[1] < threshold],
                          key=lambda x: -x[3])
+    any_data = any(x[1] is not None for x in skill_stats)
+    all_data = all(x[1] is not None for x in skill_stats)
+    if not any_data:
+        summary_cached = L["insufficient"]
+    elif not weak_skills:
+        summary_cached = L["no_weak"] if all_data else L["no_weak_some"]
+    else:
+        w = weak_skills[0]
+        summary_cached = f"{L['weakest']}{w[0]} ({w[1]:.1%})"
 
     ws = new_sheet(L["sheets"][6])
     ws.set_landscape()
     for i, w in enumerate([8, 30, 14, 52, 30], start=0):
         ws.set_column(i, i, w)
     r = banner(ws, 0, 4)
-    ws.merge_range(r, 0, r, 4, L["plan_title"],
-                   fmt["title"])
+    ws.merge_range(r, 0, r, 4, L["plan_title"], fmt["title"])
     ws.set_row(r, 28)
+    r += 1
+    sk_c = f"{SK}!$C${sk_first+1}:$C${sk_last+1}"
+    sk_i = f"{SK}!$I${sk_first+1}:$I${sk_last+1}"
+    sk_a = f"{SK}!$A${sk_first+1}:$A${sk_last+1}"
+    sk_d = f"{SK}!$D${sk_first+1}:$D${sk_last+1}"
+    ws.merge_range(r, 0, r, 4, "", fmt["cell_r"])
+    ws.write_formula(
+        r, 0,
+        f'=IF(NOT{TH_OK},"{L["invalid_threshold"]}",'
+        f'IF(COUNT({sk_c})=0,"{L["insufficient"]}",'
+        f'IF(COUNT({sk_i})=0,IF(COUNT({sk_c})<{len(skills)},"{L["no_weak_some"]}","{L["no_weak"]}"),'
+        f'"{L["weakest"]}"&INDEX({sk_a},MATCH(1,{sk_i},0))&" ("&'
+        f'TEXT(INDEX({sk_c},MATCH(1,{sk_i},0)),"0.0%")&")")))',
+        fmt["cell_r"], summary_cached)
+    ws.set_row(r, 30)
     r += 1
     for i, h in enumerate(L["plan_heads"]):
         ws.write(r, i, h, fmt["head"])
     ws.set_row(r, 36)
     r += 1
-    if not weak_skills:
-        ws.merge_range(r, 0, r, 4,
-                       L["no_weak"],
-                       fmt["cell_r"])
-        ws.set_row(r, 30)
-    for rank, (s, mastery, below, _p) in enumerate(weak_skills, start=1):
-        action = L["action"].format(skill=s, below=below)
-        check = L["check"]
-        ws.write_number(r, 0, rank, fmt["cell"])
-        ws.write(r, 1, s, fmt["cell_r"])
-        ws.write_number(r, 2, mastery, fmt["pct"])
-        ws.write(r, 3, action, fmt["cell_r"])
-        ws.write(r, 4, check, fmt["cell_r"])
-        ws.set_row(r, max(wrap_height(action, 52), wrap_height(check, 30), 45))
+    plan_first = r
+    for k in range(1, len(skills) + 1):
+        cached = weak_skills[k - 1] if k <= len(weak_skills) else None
+        action_cached = (L["action_pre"] + cached[0] + L["action_mid"]
+                         + str(cached[2]) + L["action_post"]) if cached else ""
+        ws.write_formula(r, 0, f'=IF({k}>COUNT({sk_i}),"",{k})', fmt["cell"],
+                         (k if cached else ""))
+        ws.write_formula(r, 1,
+                         f'=IF($A{r+1}="","",INDEX({sk_a},MATCH($A{r+1},{sk_i},0)))',
+                         fmt["cell_r"], (cached[0] if cached else ""))
+        ws.write_formula(r, 2,
+                         f'=IF($A{r+1}="","",INDEX({sk_c},MATCH($A{r+1},{sk_i},0)))',
+                         fmt["pct"], (cached[1] if cached else ""))
+        ws.write_formula(r, 3,
+                         f'=IF($A{r+1}="","","{L["action_pre"].replace(chr(34), chr(34)*2)}"&$B{r+1}&"{L["action_mid"].replace(chr(34), chr(34)*2)}"&'
+                         f'INDEX({sk_d},MATCH($A{r+1},{sk_i},0))&"{L["action_post"].replace(chr(34), chr(34)*2)}")',
+                         fmt["cell_r"], action_cached)
+        ws.write_formula(r, 4,
+                         f'=IF($A{r+1}="","", "{L["check"]}")'.replace('", "', '","'),
+                         fmt["cell_r"], (L["check"] if cached else ""))
+        ws.set_row(r, 45)
         r += 1
 
     wb.close()
