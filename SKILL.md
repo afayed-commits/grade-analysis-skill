@@ -47,7 +47,21 @@ Reply plainly and simply, one small step at a time.
 
 - **Never enter national IDs** (أرقام الهوية) in any file. Names and scores only.
 - **Blank or `-` grade = unrecorded, not zero.** Exclude it from every
-  average and denominator; never silently convert it to 0.
+  average and denominator; never silently convert it to 0. Fractional
+  grades within range are accepted; non-numeric, negative or above-max
+  scores are rejected in JSON and flagged invalid in the sheet (data
+  validation + conditional formatting), never producing a misleading
+  percent or `#VALUE!`. Error-valued grade cells (`#N/A`, `#VALUE!`,
+  `#DIV/0!` from paste/formulas) are flagged invalid the same way and
+  never propagate into analysis.
+- **Incomplete students show «غير مكتمل» / "Incomplete"**, not a final
+  percent, in Grade Entry and Students, with the recorded-questions
+  count (e.g. 7/10). Recording the rest as 0 makes it complete.
+- **The Remediation Plan and weakest-skill summary are live formulas**:
+  editing grades or the mastery threshold in the workbook updates them
+  without rerunning Python. A skill with no recorded grades is
+  «البيانات غير كافية» / "Insufficient data" — neither mastered nor weak —
+  which is distinct from "no skills below the threshold".
 - **Per-skill analysis requires per-question scores.** If only totals exist,
   randomly distributing a total across skills is ONLY a labelled
   «بيانات تجريبية — ليست نتائج رسمية» model. Say so plainly, stamp the
@@ -55,7 +69,11 @@ Reply plainly and simply, one small step at a time.
   official per-skill results.
 - **Mastery threshold** (حد الإتقان) defaults to **60%**, lives in the
   settings sheet («الإعدادات» / Settings), and every status formula references it — never bury
-  the number inside formulas.
+  the number inside formulas. It must be a percentage 0%–100%: typing
+  `90` instead of `90%` (9000%) is rejected by data validation, and if
+  pasted past it, analysis/plan show «حد الإتقان غير صالح» / "Invalid
+  mastery threshold" instead of a misleading plan. In JSON use a
+  fraction (`0.9` = 90%); `90` is rejected with a clear error.
 - **Designer credit is configurable**: «تصميم الأستاذ/ {teacher name}»
   (Arabic) / "Designed by {teacher name}" (English) on the settings and
   grade-entry sheets, in locked cells with sheet protection on; input

@@ -26,7 +26,13 @@ Excel سليم بلغة المعلم: عربي RTL (المحور الرأسي ل
 ## قواعد مهمة
 
 - **لا تُدخل أرقام الهوية الوطنية** في أي ملف.
-- الخلية الفارغة أو «-» تعني درجة **غير مسجلة** وليست صفرًا.
+- الخلية الفارغة أو «-» تعني درجة **غير مسجلة** وليست صفرًا، وتُستبعد من
+  بسط ومقام كل تحليل. الطالب الناقص تظهر نسبته «غير مكتمل» مع عدد الأسئلة
+  المسجلة (مثل 7/10). الدرجات الكسرية مقبولة، وغير الرقمية أو السالبة أو
+  الأعلى من درجة السؤال مرفوضة/مُعلَّمة كغير صالحة، وكذلك خلايا الخطأ
+  مثل #N/A. حد الإتقان نسبة بين 0% و100% فقط (90 بدل 90% مرفوضة ويظهر
+  تنبيه بدل خطة مضللة؛ في JSON اكتب 0.9). خطة العلاج وملخص أضعف
+  مهارة معادلات حية تتحدث بتغيير الدرجات أو حد الإتقان دون إعادة تشغيل.
 - ⚠️ **تحذير البيانات التجريبية**: تحليل المهارات الحقيقي يحتاج درجات لكل
   سؤال. إذا توفرت المجاميع فقط، فتوزيع المجموع على المهارات نموذج
   «بيانات تجريبية — ليست نتائج رسمية» ويُختم به الملف، ولا يُقدَّم أبدًا
@@ -77,7 +83,15 @@ in Excel 2021.
 ## Important rules
 
 - **Never enter national IDs** in any file.
-- Blank or `-` means **unrecorded**, never zero.
+- Blank or `-` means **unrecorded**, never zero, and is excluded from
+  every numerator and denominator. Incomplete students show "Incomplete"
+  with the recorded count (e.g. 7/10). Fractional grades are accepted;
+  non-numeric, negative or above-max grades are rejected/flagged invalid,
+  as are error-valued cells (#N/A etc.). The mastery threshold must be
+  0%–100% (90 instead of 90% is rejected/warned, never a misleading plan;
+  in JSON use 0.9).
+  The Remediation Plan and weakest-skill summary are live formulas that
+  update when grades or the mastery threshold change.
 - ⚠️ **Experimental-data warning**: real per-skill analysis requires
   per-question scores. With totals only, distributing a total across skills
   is a labelled «بيانات تجريبية» (experimental data) model, stamped on the
